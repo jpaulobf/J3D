@@ -1,6 +1,5 @@
 package j3d.physics;
 
-import j3d.core.Camera;
 import j3d.core.GameObject;
 import java.util.List;
 
@@ -21,29 +20,32 @@ public class PlayerPhysics {
     private final double STEP_HEIGHT = 1.3;
 
     // State
+    private double x;
+    private double feetY;
+    private double z;
     private double verticalVelocity = 0;
     private boolean isGrounded = false;
 
     /**
-     * Constructor
-     *
-     * @param engine
+     * Initializes the player at the given feet position in world space.
      */
-    public PlayerPhysics(PhysicsEngine engine) {
+    public PlayerPhysics(PhysicsEngine engine, double x, double feetY, double z) {
         this.engine = engine;
+        this.x = x;
+        this.feetY = feetY;
+        this.z = z;
     }
 
     /**
      * Handle Physics for the player
      * 
      * @param deltaTime
-     * @param camera
      * @param moveX
      * @param moveZ
      * @param jumpRequested
      * @param worldObjects
      */
-    public void handlePhysics(double deltaTime, Camera camera, double moveX, double moveZ, boolean jumpRequested,
+    public void handlePhysics(double deltaTime, double moveX, double moveZ, boolean jumpRequested,
             List<GameObject> worldObjects) {
         // 1. Jump Logic
         if (jumpRequested && isGrounded) {
@@ -54,25 +56,23 @@ public class PlayerPhysics {
         // 2. Horizontal Movement
         // We process X and Z separately to allow sliding on corners and walls
         if (moveX != 0) {
-            applyHorizontalMovement(moveX, 0, camera, worldObjects);
+            applyHorizontalMovement(moveX, 0, worldObjects);
         }
         if (moveZ != 0) {
-            applyHorizontalMovement(0, moveZ, camera, worldObjects);
+            applyHorizontalMovement(0, moveZ, worldObjects);
         }
 
         // 3. Ground and Gravity Logic (Mesh Aware)
-        double currentFeetY = camera.transform.y - PLAYER_EYE_HEIGHT;
-
         // Finds the ground height at the player's exact (X, Z) position
         double groundY = -Double.MAX_VALUE;
         for (GameObject obj : worldObjects) {
             if (!obj.hasCollision)
                 continue;
 
-            double h = obj.getWorldHeightAt(camera.transform.x, camera.transform.z);
+            double h = obj.getWorldHeightAt(x, z);
 
             // Consider the ground if it's below us or within the Step Height range
-            if (h != -Double.MAX_VALUE && h <= (currentFeetY + STEP_HEIGHT + 0.01)) {
+            if (h != -Double.MAX_VALUE && h <= (feetY + STEP_HEIGHT + 0.01)) {
                 if (h > groundY)
                     groundY = h;
             }
@@ -83,7 +83,7 @@ public class PlayerPhysics {
 
         // Apply Gravity
         verticalVelocity += GRAVITY * deltaTime;
-        double nextFeetY = currentFeetY + (verticalVelocity * deltaTime);
+        double nextFeetY = feetY + (verticalVelocity * deltaTime);
 
         // Ground Collision (Floor, Stairs, or Ramp)
         // Increase "Snap" tolerance to avoid the walking-on-air effect when descending
@@ -91,18 +91,30 @@ public class PlayerPhysics {
         double snapThreshold = isGrounded ? STEP_HEIGHT : 0.05;
 
         if (isFalling && nextFeetY <= groundY + 0.05) {
-            camera.transform.y = groundY + PLAYER_EYE_HEIGHT;
+            feetY = groundY;
             verticalVelocity = 0;
             isGrounded = true;
-        } else if (isGrounded && isFalling && (currentFeetY - groundY) < snapThreshold) {
+        } else if (isGrounded && isFalling && (feetY - groundY) < snapThreshold) {
             // Forces the character to "stick" to the ramp when descending (Sticky Feet)
-            camera.transform.y = groundY + PLAYER_EYE_HEIGHT;
+            feetY = groundY;
             verticalVelocity = 0;
             isGrounded = true;
         } else {
-            camera.transform.y = nextFeetY + PLAYER_EYE_HEIGHT;
+            feetY = nextFeetY;
             isGrounded = false;
         }
+    }
+
+    public double getX() {
+        return x;
+    }
+
+    public double getFeetY() {
+        return feetY;
+    }
+
+    public double getZ() {
+        return z;
     }
 
     /**
@@ -119,16 +131,15 @@ public class PlayerPhysics {
      *
      * @param mx
      * @param mz
-     * @param camera
      * @param worldObjects
      */
-    private void applyHorizontalMovement(double mx, double mz, Camera camera, List<GameObject> worldObjects) {
-        double nextX = camera.transform.x + mx;
-        double nextZ = camera.transform.z + mz;
+    private void applyHorizontalMovement(double mx, double mz, List<GameObject> worldObjects) {
+        double nextX = x + mx;
+        double nextZ = z + mz;
 
-        if (!checkPlayerCollision(nextX, camera.transform.y, nextZ, worldObjects)) {
-            camera.transform.x = nextX;
-            camera.transform.z = nextZ;
+        if (!checkCollisionAtFeet(nextX, feetY, nextZ, worldObjects)) {
+            x = nextX;
+            z = nextZ;
         }
     }
 
@@ -136,14 +147,16 @@ public class PlayerPhysics {
      * Check the collision between player and the environment.
      * 
      * @param targetX
-     * @param targetY
+     * @param targetY      The world-space eye height at the target position
      * @param targetZ
      * @param worldObjects
      * @return
      */
     public boolean checkPlayerCollision(double targetX, double targetY, double targetZ, List<GameObject> worldObjects) {
-        double feetY = targetY - PLAYER_EYE_HEIGHT;
+        return checkCollisionAtFeet(targetX, targetY - PLAYER_EYE_HEIGHT, targetZ, worldObjects);
+    }
 
+    private boolean checkCollisionAtFeet(double targetX, double feetY, double targetZ, List<GameObject> worldObjects) {
         // We start checking for WALL collisions slightly above the feet.
         // This prevents the ground itself (like the mezzanine) from locking us
         // horizontally.

@@ -18,22 +18,22 @@ public class PlayerController {
     private Camera camera;
     private InputManager input;
     private IGameWindow window;
-    private PlayerPhysics playerPhysics;
+    private final PlayerPhysics playerPhysics;
     private int stepSourceId;
     private int jumpSourceId;
     private final double WALK_SPEED = 0.3;
     private final double RUN_MULTIPLIER = 2.0;
     private double footstepTimer = 0;
     private final double WALK_FOOTSTEP_INTERVAL = 0.4; // Intervalo entre passos ao caminhar
-    private final double RUN_FOOTSTEP_INTERVAL = 0.3;  // Intervalo entre passos ao correr
+    private final double RUN_FOOTSTEP_INTERVAL = 0.3; // Intervalo entre passos ao correr
 
     // Head Bobbing Constants
-    private final double BOB_AMPLITUDE = 0.15;         // Intensidade do balanço (sutil)
-    private final double WALK_BOB_FREQUENCY = 15.0;    // Frequência do balanço ao caminhar
-    private final double RUN_BOB_FREQUENCY = 22.0;     // Frequência do balanço ao correr
-    private final double BOB_SMOOTHING_FACTOR = 0.2;   // Fator de suavização para o balanço da cabeça
-    private double bobPhase = 0;               // Fase da oscilação
-    private double currentBobOffset = 0;       // Offset atual aplicado à câmera
+    private final double BOB_AMPLITUDE = 0.15; // Intensidade do balanço (sutil)
+    private final double WALK_BOB_FREQUENCY = 15.0; // Frequência do balanço ao caminhar
+    private final double RUN_BOB_FREQUENCY = 22.0; // Frequência do balanço ao correr
+    private final double BOB_SMOOTHING_FACTOR = 0.2; // Fator de suavização para o balanço da cabeça
+    private double bobPhase = 0; // Fase da oscilação
+    private double currentBobOffset = 0; // Offset atual aplicado à câmera
 
     /**
      * Constructor for PlayerController.
@@ -43,14 +43,15 @@ public class PlayerController {
      * @param window
      * @param physics
      * @param stepSourceId The OpenAL source ID for the footstep sound
-     * @param jumpSourceId 
+     * @param jumpSourceId
      */
     public PlayerController(Camera camera, InputManager input, IGameWindow window, PhysicsEngine physics,
             int stepSourceId, int jumpSourceId) {
         this.camera = camera;
         this.input = input;
         this.window = window;
-        this.playerPhysics = new PlayerPhysics(physics);
+        this.playerPhysics = new PlayerPhysics(physics, camera.transform.x,
+                camera.transform.y - PlayerPhysics.PLAYER_EYE_HEIGHT, camera.transform.z);
         this.stepSourceId = stepSourceId;
         this.jumpSourceId = jumpSourceId;
     }
@@ -113,7 +114,7 @@ public class PlayerController {
         }
 
         // 4. Delegate Physics Processing
-        playerPhysics.handlePhysics(deltaTime, camera, moveX, moveZ, jumpRequested, worldObjects);
+        playerPhysics.handlePhysics(deltaTime, moveX, moveZ, jumpRequested, worldObjects);
 
         // 5. Footstep Audio & Head Bobbing Logic
         double targetBobOffset = 0;
@@ -130,7 +131,7 @@ public class PlayerController {
 
             // Calculate Head Bobbing. The bob frequency should match the step interval
             // (2 steps per sine cycle for naturalness).
-            double bobFrequency = isSprinting ? RUN_BOB_FREQUENCY : WALK_BOB_FREQUENCY; 
+            double bobFrequency = isSprinting ? RUN_BOB_FREQUENCY : WALK_BOB_FREQUENCY;
             bobPhase += deltaTime * bobFrequency;
             targetBobOffset = Math.sin(bobPhase) * BOB_AMPLITUDE;
         } else {
@@ -143,6 +144,8 @@ public class PlayerController {
 
         // Smooth the offset transition to avoid "snapping" when stopping movement
         currentBobOffset = currentBobOffset + (targetBobOffset - currentBobOffset) * BOB_SMOOTHING_FACTOR;
-        camera.transform.y += currentBobOffset;
+        camera.transform.x = playerPhysics.getX();
+        camera.transform.y = playerPhysics.getFeetY() + PlayerPhysics.PLAYER_EYE_HEIGHT + currentBobOffset;
+        camera.transform.z = playerPhysics.getZ();
     }
 }
