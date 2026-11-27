@@ -26,6 +26,7 @@ public class OpenGLRenderer implements IRenderer {
     private int height = 0;
     private int hudTextureId = -1; // Cache for the HUD texture ID
     private boolean msaaEnabled = true;
+    private final double[] modelMatrix = new double[16];
     private final Map<j3d.graphics.Texture, Integer> textureCache = new HashMap<>();
 
     /**
@@ -159,9 +160,8 @@ public class OpenGLRenderer implements IRenderer {
                 continue;
 
             glPushMatrix();
-            // Model Matrix: Translate -> Rotate (None in Transform yet) -> Scale
-            glTranslated(obj.transform.x, obj.transform.y, obj.transform.z);
-            glScaled(obj.transform.scaleX, obj.transform.scaleY, obj.transform.scaleZ);
+            obj.transform.getModelMatrix().writeColumnMajor(modelMatrix);
+            glMultMatrixd(modelMatrix);
 
             j3d.graphics.Texture lastBoundTexture = null;
             glBegin(GL_TRIANGLES);
