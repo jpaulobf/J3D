@@ -77,6 +77,7 @@ public abstract class AbstractGame implements Runnable {
         long timer = System.currentTimeMillis();
         int framesCount = 0;
 
+        gameLoop:
         while (running && !window.shouldClose()) {
             long now = System.nanoTime();
             delta += (now - lastTime) / nsPerTick;
@@ -90,6 +91,9 @@ public abstract class AbstractGame implements Runnable {
             // 1. Fixed Update (UPS - Updates Per Second)
             while (delta >= 1) {
                 input();
+                if (!running) {
+                    break gameLoop;
+                }
                 update(1.0 / targetFps);
                 delta--;
                 shouldRender = true;

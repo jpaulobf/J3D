@@ -2,7 +2,7 @@ package j3d.io;
 
 import java.awt.Color;
 import java.io.BufferedReader;
-import java.io.FileReader;
+import java.io.InputStreamReader;
 import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
@@ -42,7 +42,7 @@ public class ObjLoader {
         File objFile = new File(filePath);
         String parentDir = objFile.getParent() == null ? "" : objFile.getParent() + File.separator;
 
-        try (BufferedReader br = new BufferedReader(new FileReader(filePath))) {
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(ResourceLoader.open(filePath)))) {
             String line;
             while ((line = br.readLine()) != null) {
                 line = line.trim();
@@ -130,7 +130,7 @@ public class ObjLoader {
         File objFile = new File(filePath);
         String parentDir = objFile.getParent() == null ? "" : objFile.getParent() + File.separator;
 
-        try (BufferedReader br = new BufferedReader(new FileReader(filePath))) {
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(ResourceLoader.open(filePath)))) {
             String line;
             groups.put(currentGroup, new ArrayList<>());
 
@@ -262,7 +262,7 @@ public class ObjLoader {
         File mtlFile = new File(mtlPath);
         String parentDir = mtlFile.getParent() == null ? "" : mtlFile.getParent() + File.separator;
 
-        try (BufferedReader br = new BufferedReader(new FileReader(mtlPath))) {
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(ResourceLoader.open(mtlPath)))) {
             String line;
             String currentMtlName = "";
 

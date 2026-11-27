@@ -209,6 +209,11 @@ public class Game extends AbstractGame {
      */
     @Override
     public void input() {
+        if (isKeyPressed(KeyEvent.VK_ESCAPE)) {
+            running = false;
+            return;
+        }
+
         // Toggle rendering and visualization modes
         if (isKeyPressed(KeyEvent.VK_F2))
             wireframe = !wireframe;
@@ -230,9 +235,6 @@ public class Game extends AbstractGame {
 
         if (isKeyPressed(KeyEvent.VK_F12))
             window.toggleFullscreen();
-
-        if (isKeyPressed(KeyEvent.VK_ESCAPE))
-            System.exit(0);
     }
 
     /**
@@ -271,5 +273,6 @@ public class Game extends AbstractGame {
     public void shutdown() {
         // Limpa os recursos de áudio carregados
         OggSoundLoader.cleanup(stepSourceId, stepBufferId);
+        OggSoundLoader.cleanup(jumpSourceId, jumpBufferId);
     }
 }

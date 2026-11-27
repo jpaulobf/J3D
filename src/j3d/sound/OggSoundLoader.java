@@ -4,11 +4,11 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import j3d.io.ResourceLoader;
 import static org.lwjgl.openal.AL10.*;
 import static org.lwjgl.stb.STBVorbis.stb_vorbis_decode_memory;
 
@@ -30,8 +30,10 @@ public class OggSoundLoader {
      */
     public static int loadOggSound(String filePath) {
         ByteBuffer oggByteBuffer;
-        try {
-            oggByteBuffer = ioResourceToByteBuffer(filePath, 1024 * 1024); // Allocate 1MB initially
+        try (InputStream stream = ResourceLoader.open(filePath)) {
+            byte[] bytes = stream.readAllBytes();
+            oggByteBuffer = BufferUtils.createByteBuffer(bytes.length);
+            oggByteBuffer.put(bytes).flip();
         } catch (IOException e) {
             System.err.println("Failed to load OGG file: " + filePath + " - " + e.getMessage());
             return 0;
@@ -116,16 +118,6 @@ public class OggSoundLoader {
     public static void cleanup(int sourceId, int bufferId) {
         alDeleteSources(sourceId);
         alDeleteBuffers(bufferId);
-    }
-
-    /**
-     * Reads an I/O resource into a ByteBuffer.
-     */
-    private static ByteBuffer ioResourceToByteBuffer(String resource, int bufferSize) throws IOException {
-        ByteBuffer buffer = BufferUtils.createByteBuffer(bufferSize);
-        byte[] bytes = Files.readAllBytes(Paths.get(resource));
-        buffer.put(bytes).flip();
-        return buffer;
     }
 
     public int getBufferId() {

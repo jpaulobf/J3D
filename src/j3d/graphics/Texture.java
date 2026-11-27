@@ -1,9 +1,10 @@
 package j3d.graphics;
 
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import javax.imageio.ImageIO;
+import j3d.io.ResourceLoader;
 
 /**
  * Texture class responsible for loading and sampling image textures for 3D
@@ -30,8 +31,11 @@ public class Texture {
      * Loads the image file and converts it to a pixel array.
      */
     private void load() {
-        try {
-            BufferedImage image = ImageIO.read(new File(path));
+        try (InputStream stream = ResourceLoader.open(path)) {
+            BufferedImage image = ImageIO.read(stream);
+            if (image == null) {
+                throw new IOException("Unsupported image format");
+            }
             width = image.getWidth();
             height = image.getHeight();
             pixels = new int[width * height];
