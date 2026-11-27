@@ -8,9 +8,9 @@
     <version>1.0-SNAPSHOT</version>
 
     <properties>
-        <maven.compiler.source>21</maven.compiler.source>
-        <maven.compiler.target>21</maven.compiler.target>
+        <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <j3d.mainClass>j3d.Launcher</j3d.mainClass>
         <lwjgl.version>3.3.3</lwjgl.version>
     </properties>
 
@@ -64,7 +64,7 @@
             <version>${lwjgl.version}</version>
         </dependency>
 
-        <!-- LWJGL Natives (Detectado automaticamente pelo os-maven-plugin) -->
+        <!-- Bibliotecas nativas selecionadas pelo perfil da plataforma -->
         <dependency>
             <groupId>org.lwjgl</groupId>
             <artifactId>lwjgl</artifactId>
@@ -100,6 +100,12 @@
     <build>
         <!-- Mantém a estrutura original da pasta src -->
         <sourceDirectory>src</sourceDirectory>
+        <resources>
+            <resource>
+                <directory>res</directory>
+                <targetPath>res</targetPath>
+            </resource>
+        </resources>
         
         <plugins>
             <!-- Plugin de Compilação -->
@@ -109,28 +115,63 @@
                 <version>3.11.0</version>
             </plugin>
             
-            <!-- Plugin para Execução (mvn exec:java) -->
+            <!-- Plugin para Execução (mvn exec:exec) -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.1.0</version>
                 <configuration>
-                    <mainClass>j3d.core.Launcher</mainClass>
+                    <mainClass>${j3d.mainClass}</mainClass>
+                    <executable>${java.home}/bin/java</executable>
+                    <arguments>
+                        <argument>-classpath</argument>
+                        <classpath/>
+                        <argument>${j3d.mainClass}</argument>
+                    </arguments>
                 </configuration>
             </plugin>
 
-            <!-- Plugin para configurar o JAR (Adiciona Main-Class ao MANIFEST.MF) -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <version>3.3.0</version>
                 <configuration>
-                    <archive>
-                        <manifest>
-                            <mainClass>j3d.core.Launcher</mainClass>
-                        </manifest>
-                    </archive>
+                    <forceCreation>true</forceCreation>
                 </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <filters>
+                                <filter>
+                                    <artifact>org.lwjgl:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/INDEX.LIST</exclude>
+                                        <exclude>META-INF/versions/**/module-info.class</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>${j3d.mainClass}</mainClass>
+                                    <manifestEntries>
+                                        <Multi-Release>true</Multi-Release>
+                                    </manifestEntries>
+                                </transformer>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
