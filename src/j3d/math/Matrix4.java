@@ -17,6 +17,15 @@ public class Matrix4 {
         m[0][0] = m[1][1] = m[2][2] = m[3][3] = 1;
     }
 
+    /** Writes the matrix as 16 consecutive values in column-major order. */
+    public void writeColumnMajor(double[] dest) {
+        for (int column = 0; column < 4; column++) {
+            for (int row = 0; row < 4; row++) {
+                dest[column * 4 + row] = m[row][column];
+            }
+        }
+    }
+
     /**
      * Multiplies a 4x4 matrix with a vertex (homogeneous coordinates).
      * 
@@ -35,8 +44,10 @@ public class Matrix4 {
     }
 
     /**
-     * Multiplies this matrix with a vertex, storing the result in the 'dest' Vertex.
-     * This avoids creating a new Vertex object, reducing Garbage Collection pressure.
+     * Multiplies this matrix with a vertex, storing the result in the 'dest'
+     * Vertex.
+     * This avoids creating a new Vertex object, reducing Garbage Collection
+     * pressure.
      * 
      * @param v    Input vertex
      * @param dest Output vertex (result)

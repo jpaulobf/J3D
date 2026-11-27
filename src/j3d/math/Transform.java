@@ -21,35 +21,24 @@ public class Transform {
      * @return Matrix4
      */
     public Matrix4 getModelMatrix() {
-        // 1. Scale Matrix
-        Matrix4 s = new Matrix4();
-        s.m[0][0] = scaleX;
-        s.m[1][1] = scaleY;
-        s.m[2][2] = scaleZ;
-
-        // 2. Rotation Matrix
         double cx = Math.cos(rotX), sx = Math.sin(rotX), cy = Math.cos(rotY), sy = Math.sin(rotY), cz = Math.cos(rotZ),
                 sz = Math.sin(rotZ);
-        Matrix4 r = new Matrix4();
-        r.m[0][0] = cy * cz;
-        r.m[0][1] = -cy * sz;
-        r.m[0][2] = sy;
-        r.m[1][0] = sx * sy * cz + cx * sz;
-        r.m[1][1] = -sx * sy * sz + cx * cz;
-        r.m[1][2] = -sx * cy;
-        r.m[2][0] = -cx * sy * cz + sx * sz;
-        r.m[2][1] = cx * sy * sz + sx * cz;
-        r.m[2][2] = cx * cy;
 
-        // 3. Translation Matrix
-        Matrix4 t = new Matrix4();
-        t.m[0][3] = x;
-        t.m[1][3] = y;
-        t.m[2][3] = z;
-
-        // The mathematical order (Scale -> Rotate -> Translate) applied right to left
-        Matrix4 rs = Matrix4.multiply(r, s);
-        return Matrix4.multiply(t, rs);
+        // Scaling the rotation columns and setting the translation gives T * R * S.
+        Matrix4 model = new Matrix4();
+        model.m[0][0] = cy * cz * scaleX;
+        model.m[0][1] = -cy * sz * scaleY;
+        model.m[0][2] = sy * scaleZ;
+        model.m[1][0] = (sx * sy * cz + cx * sz) * scaleX;
+        model.m[1][1] = (-sx * sy * sz + cx * cz) * scaleY;
+        model.m[1][2] = -sx * cy * scaleZ;
+        model.m[2][0] = (-cx * sy * cz + sx * sz) * scaleX;
+        model.m[2][1] = (cx * sy * sz + sx * cz) * scaleY;
+        model.m[2][2] = cx * cy * scaleZ;
+        model.m[0][3] = x;
+        model.m[1][3] = y;
+        model.m[2][3] = z;
+        return model;
     }
 
     /**

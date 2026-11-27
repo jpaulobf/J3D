@@ -28,6 +28,8 @@ public class GameObject {
     public boolean isMeshCollision = false; // if true, ignores the horizontal collision of AABB
     public double minX = 0, maxX = 0, minZ = 0, maxZ = 0;
     public double minY = 0, maxY = 0;
+    private static final double NO_HEIGHT = -Double.MAX_VALUE;
+    private static final double HEIGHT_QUERY_MARGIN = 0.1;
 
     // Culling Properties (Optimization)
     private double cX, cY, cZ, radius;
@@ -82,79 +84,117 @@ public class GameObject {
         radius = Math.sqrt(Math.pow(maxX - cX, 2) + Math.pow(maxY - cY, 2) + Math.pow(maxZ - cZ, 2));
     }
 
-    /**
-     * Returns the world space minimum Y (base) of the object.
-     */
+    public record WorldBounds(double minX, double maxX, double minY, double maxY, double minZ, double maxZ) {
+    }
+
+    public WorldBounds getWorldBounds() {
+        return getWorldBounds(transform.getModelMatrix(), 0);
+    }
+
+    private WorldBounds getWorldBounds(Matrix4 model, double localMargin) {
+        if (minX > maxX || minY > maxY || minZ > maxZ) {
+            return new WorldBounds(minX, maxX, minY, maxY, minZ, maxZ);
+        }
+
+        Vertex center = Matrix4.multiply(model, new Vertex(
+                minX * 0.5 + maxX * 0.5, minY * 0.5 + maxY * 0.5, minZ * 0.5 + maxZ * 0.5));
+        double halfX = maxX * 0.5 - minX * 0.5 + localMargin;
+        double halfY = maxY * 0.5 - minY * 0.5 + localMargin;
+        double halfZ = maxZ * 0.5 - minZ * 0.5 + localMargin;
+
+        // Project the local half-extents onto the world axes to enclose all eight
+        // corners.
+        double extentX = Math.abs(model.m[0][0]) * halfX + Math.abs(model.m[0][1]) * halfY
+                + Math.abs(model.m[0][2]) * halfZ;
+        double extentY = Math.abs(model.m[1][0]) * halfX + Math.abs(model.m[1][1]) * halfY
+                + Math.abs(model.m[1][2]) * halfZ;
+        double extentZ = Math.abs(model.m[2][0]) * halfX + Math.abs(model.m[2][1]) * halfY
+                + Math.abs(model.m[2][2]) * halfZ;
+        return new WorldBounds(center.x - extentX, center.x + extentX, center.y - extentY, center.y + extentY,
+                center.z - extentZ, center.z + extentZ);
+    }
+
     public double getWorldMinY() {
-        return transform.y + (minY * transform.scaleY);
+        return getWorldBounds().minY();
     }
 
-    /**
-     * Returns the world space maximum Y (top) of the object.
-     */
     public double getWorldMaxY() {
-        return transform.y + (maxY * transform.scaleY);
+        return getWorldBounds().maxY();
     }
 
     /**
-     * Get the world height at a given position.
+     * Returns the highest mesh surface at the given world position, or
+     * -Double.MAX_VALUE if there is no hit.
      * 
      * @param worldX
      * @param worldZ
      * @return
      */
     public double getWorldHeightAt(double worldX, double worldZ) {
-        // 1. Converts world position to object local space
-        double localX = (worldX - transform.x) / transform.scaleX;
-        double localZ = (worldZ - transform.z) / transform.scaleZ;
+        Matrix4 model = transform.getModelMatrix();
 
-        // 2. Fast check with margin (Epsilon)
-        // Increased margin to 0.1 to ensure the player's feet find the triangle
-        double eps = 0.1;
-        if (localX < minX - eps || localX > maxX + eps || localZ < minZ - eps || localZ > maxZ + eps) {
-            return -Double.MAX_VALUE;
+        // For unrotated meshes, the vertical world line stays vertical in local space.
+        if (transform.rotX == 0 && transform.rotY == 0 && transform.rotZ == 0
+                && model.m[0][0] != 0 && model.m[2][2] != 0 && model.m[1][1] >= 0) {
+            double localX = (worldX - model.m[0][3]) / model.m[0][0];
+            double localZ = (worldZ - model.m[2][3]) / model.m[2][2];
+            if (localX < minX - HEIGHT_QUERY_MARGIN || localX > maxX + HEIGHT_QUERY_MARGIN
+                    || localZ < minZ - HEIGHT_QUERY_MARGIN || localZ > maxZ + HEIGHT_QUERY_MARGIN) {
+                return NO_HEIGHT;
+            }
+            double localY = getMeshHeightAt(localX, localZ, null);
+            return localY == NO_HEIGHT ? NO_HEIGHT : model.m[1][3] + localY * model.m[1][1];
         }
 
-        double highestY = -Double.MAX_VALUE;
-        boolean hit = false;
+        WorldBounds bounds = getWorldBounds(model, HEIGHT_QUERY_MARGIN);
+        if (worldX < bounds.minX() || worldX > bounds.maxX() || worldZ < bounds.minZ() || worldZ > bounds.maxZ()) {
+            return NO_HEIGHT;
+        }
+        return getMeshHeightAt(worldX, worldZ, model);
+    }
 
-        // 3. Narrow phase: Test against each triangle of the mesh
+    private double getMeshHeightAt(double x, double z, Matrix4 model) {
+        double highestY = NO_HEIGHT;
+        Vertex a = new Vertex(0, 0, 0);
+        Vertex b = new Vertex(0, 0, 0);
+        Vertex c = new Vertex(0, 0, 0);
         for (Triangle t : mesh.triangles) {
             Vertex v1 = mesh.vertices.get(t.v1);
             Vertex v2 = mesh.vertices.get(t.v2);
             Vertex v3 = mesh.vertices.get(t.v3);
-
-            // Test if the point (localX, localZ) is inside the triangle projected on the XZ
-            // plane
-            Double y = getTriangleY(localX, localZ, v1, v2, v3);
-            if (y != null) {
-                // If the triangle is flat (like the top of a step),
-                // we ensure it has priority over internal faces.
-                highestY = Math.max(highestY, y);
-                hit = true;
+            if (model != null) {
+                model.multiply(v1, a);
+                model.multiply(v2, b);
+                model.multiply(v3, c);
+                v1 = a;
+                v2 = b;
+                v3 = c;
             }
+            highestY = Math.max(highestY, getTriangleY(x, z, v1, v2, v3, model != null));
         }
-
-        // If there is no direct hit, but we are inside the AABB, we return the top of
-        // the AABB
-        // only if the object is a simple block, to avoid falls.
-        if (!hit)
-            return -Double.MAX_VALUE;
-
-        // 4. Converts local height back to world space
-        return transform.y + (highestY * transform.scaleY);
+        return highestY;
     }
 
     /**
      * Calculates the Y of a point inside a triangle using barycentric coordinates.
      */
-    private Double getTriangleY(double px, double pz, Vertex a, Vertex b, Vertex c) {
-        double det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
-        if (Math.abs(det) < 1e-12)
-            return null; // Vertical or degenerate triangle
+    private double getTriangleY(double px, double pz, Vertex a, Vertex b, Vertex c, boolean worldSpace) {
+        double ax = a.x - c.x, az = a.z - c.z;
+        double bx = b.x - c.x, bz = b.z - c.z;
+        double det = bz * ax - bx * az;
+        double tolerance = 1e-12;
+        if (worldSpace) {
+            // Compare the projected area to the other normal components after scaling.
+            double ay = a.y - c.y, by = b.y - c.y;
+            double normalX = ay * bz - az * by;
+            double normalZ = ax * by - ay * bx;
+            tolerance *= Math.max(Math.abs(normalX), Math.abs(normalZ));
+        }
+        if (det == 0 || Math.abs(det) < tolerance)
+            return NO_HEIGHT;
 
-        double w1 = ((b.z - c.z) * (px - c.x) + (c.x - b.x) * (pz - c.z)) / det;
-        double w2 = ((c.z - a.z) * (px - c.x) + (a.x - c.x) * (pz - c.z)) / det;
+        double w1 = (bz * (px - c.x) - bx * (pz - c.z)) / det;
+        double w2 = (ax * (pz - c.z) - az * (px - c.x)) / det;
         double w3 = 1.0 - w1 - w2;
 
         // Slack to cover micro-gaps between triangles and step edges
@@ -162,7 +202,7 @@ public class GameObject {
         if (w1 >= slack && w2 >= slack && w3 >= slack) {
             return w1 * a.y + w2 * b.y + w3 * c.y;
         }
-        return null;
+        return NO_HEIGHT;
     }
 
     /**
@@ -190,7 +230,8 @@ public class GameObject {
         Vertex viewCenter = Matrix4.multiply(modelView, center);
 
         // Adjusts radius based on object scale
-        double maxScale = Math.max(transform.scaleX, Math.max(transform.scaleY, transform.scaleZ));
+        double maxScale = Math.max(Math.abs(transform.scaleX),
+                Math.max(Math.abs(transform.scaleY), Math.abs(transform.scaleZ)));
         double r = radius * maxScale;
 
         // Checks if the sphere is completely behind the camera (Z > -Near) or too far
@@ -464,8 +505,11 @@ public class GameObject {
         int maxX = (int) Math.min(w - 1, Math.max(v[0].x, Math.max(v[1].x, v[2].x)));
         int minY = (int) Math.max(0, Math.min(v[0].y, Math.min(v[1].y, v[2].y)));
         int maxY = (int) Math.min(h - 1, Math.max(v[0].y, Math.max(v[1].y, v[2].y)));
+        if (minX > maxX || minY > maxY)
+            return;
+
         double area = (v[1].y - v[2].y) * (v[0].x - v[2].x) + (v[2].x - v[1].x) * (v[0].y - v[2].y);
-        if (area == 0)
+        if (area == 0 || !Double.isFinite(area))
             return;
         double invArea = 1.0 / area; // Optimization 3: Multiplication is much faster than division
 
@@ -514,59 +558,51 @@ public class GameObject {
         double gRow = w0Row * g1 + w1Row * g2 + w2Row * g3;
         double bRow = w0Row * b1 + w1Row * b2 + w2Row * b3;
 
+        RasterSpan span = new RasterSpan();
         for (int y = minY; y <= maxY; y++) {
-            // Initializes weights for the start of this line
-            double w0 = w0Row;
-            double w1 = w1Row;
-            double w2 = w2Row;
+            // Intersect the three half-planes with this row. Endpoints are offsets from
+            // minX.
+            span.first = 0;
+            span.last = maxX - minX;
+            span.clip(w0Row, dw0dx, dw0dy);
+            span.clip(w1Row, dw1dx, dw1dy);
+            span.clip(w2Row, dw2dx, dw2dy);
 
-            double depth = depthRow;
-            double u = uRow, vTex = vRow;
-            double r = rRow, g = gRow, b = bRow;
+            if (span.first <= span.last) {
+                int first = (int) Math.ceil(span.first);
+                int last = (int) Math.floor(span.last);
+                int idx = y * w + minX + first;
+                double depth = depthRow + dDepthDx * first;
+                double r = rRow + dRDx * first;
+                double g = gRow + dGDx * first;
+                double b = bRow + dBDx * first;
 
-            // Optimization: Calculates initial line index outside X loop
-            int idx = y * w + minX;
-
-            for (int x = minX; x <= maxX; x++) {
-                if (w0 >= 0 && w1 >= 0 && w2 >= 0) {
-                    // Z-Buffer Optimization: We store 1/Z directly.
-                    // Higher value = Closer to camera. No divisions!
+                for (int offset = first; offset <= last; offset++, idx++) {
                     if (depth > zBuf[idx]) {
                         zBuf[idx] = depth;
 
-                        int finalColor;
                         if (tex != null) {
-                            // Recovers real U and V by dividing by 1/W (which is 'depth' here)
-                            // Color Multiplication (Modulate)
-                            int texColor = tex.getSample(u / depth, vTex / depth);
-                            // Mixes texture color with light (Gouraud)
-                            // Extracts texture components
+                            // Restore perspective-correct UVs only for pixels that pass the depth test.
+                            double u = (uRow + dUDx * offset) / depth;
+                            double vTex = (vRow + dVDx * offset) / depth;
+                            int texColor = tex.getSample(u, vTex);
                             int tR = (texColor >> 16) & 0xFF;
                             int tG = (texColor >> 8) & 0xFF;
                             int tB = texColor & 0xFF;
 
-                            // Multiplies (r, g, b are 0-255 from light)
                             int fR = (int) (tR * (r / 255.0));
                             int fG = (int) (tG * (g / 255.0));
                             int fB = (int) (tB * (b / 255.0));
-                            finalColor = (fR << 16) | (fG << 8) | fB;
+                            pixels[idx] = (fR << 16) | (fG << 8) | fB;
                         } else {
-                            finalColor = ((int) r << 16) | ((int) g << 8) | (int) b;
+                            pixels[idx] = ((int) r << 16) | ((int) g << 8) | (int) b;
                         }
-                        pixels[idx] = finalColor;
                     }
+                    depth += dDepthDx;
+                    r += dRDx;
+                    g += dGDx;
+                    b += dBDx;
                 }
-                // Increment X: just additions, no multiplications!
-                w0 += dw0dx;
-                w1 += dw1dx;
-                w2 += dw2dx;
-                depth += dDepthDx;
-                u += dUDx;
-                vTex += dVDx;
-                r += dRDx;
-                g += dGDx;
-                b += dBDx;
-                idx++; // Advances to next pixel in array linearly
             }
             // Increment Y for next line
             w0Row += dw0dy;
@@ -578,6 +614,26 @@ public class GameObject {
             rRow += dRDy;
             gRow += dGDy;
             bRow += dBDy;
+        }
+    }
+
+    private static final class RasterSpan {
+        // Include samples on a shared edge without extrapolating across thin triangles.
+        private static final double EDGE_POSITION_EPSILON = 1e-8;
+        private static final double EDGE_WEIGHT_EPSILON = 1e-9;
+        private double first;
+        private double last;
+
+        private void clip(double weight, double stepX, double stepY) {
+            double step = stepX == 0 ? stepY : stepX;
+            double tolerance = Math.min(EDGE_POSITION_EPSILON * Math.abs(step), EDGE_WEIGHT_EPSILON);
+            if (stepX > 0) {
+                first = Math.max(first, (-weight - tolerance) / stepX);
+            } else if (stepX < 0) {
+                last = Math.min(last, (-weight - tolerance) / stepX);
+            } else if (weight < -tolerance) {
+                last = -1;
+            }
         }
     }
 
