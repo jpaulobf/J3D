@@ -18,9 +18,7 @@ public class WindowFactory {
      */
     public static IGameWindow createWindow(j3d.enums.RenderType type, String title, int width, int height) {
         if (type == j3d.enums.RenderType.OPENGL) {
-            IGameWindow window = new j3d.window.LwjglWindow(title, width, height);
-            ((LwjglWindow) window).captureCursor();
-            return window;
+            return new LwjglWindow(title, width, height);
         } else {
             return new j3d.window.SwingWindow(title, width, height);
         }
