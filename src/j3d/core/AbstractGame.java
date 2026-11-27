@@ -49,36 +49,76 @@ public abstract class AbstractGame implements Runnable {
         this.window = WindowFactory.createWindow(type, title, width, height);
 
         // 2. Release context from Main Thread (critical for OpenGL)
-        window.releaseContext();
+        try {
+            window.releaseContext();
+        } catch (RuntimeException | Error failure) {
+            try (Cleanup destroyWindow = window::destroy) {
+                throw failure;
+            }
+        }
     }
 
     @Override
     public void run() {
-        // 3. Claim Context on Game Thread
-        window.makeContextCurrent();
+        try (Cleanup destroyWindow = window::destroy; Cleanup closeAudio = this::closeAudio) {
+            window.makeContextCurrent();
+            renderer.init();
+            initAudio();
 
-        // 4. Initialize Renderer (Buffers, GL Capabilities)
-        renderer.init();
+            try (Cleanup shutdownGame = this::shutdown) {
+                init();
+                runLoop();
+            }
+        }
+    }
 
-        // --- Audio Initialization ---
+    private void initAudio() {
         audioDevice = alcOpenDevice((ByteBuffer) null);
+        if (audioDevice == 0) {
+            throw new IllegalStateException("Unable to open the OpenAL device");
+        }
         ALCCapabilities deviceCaps = ALC.createCapabilities(audioDevice);
         audioContext = alcCreateContext(audioDevice, (int[]) null);
-        alcMakeContextCurrent(audioContext);
+        if (audioContext == 0) {
+            throw new IllegalStateException("Unable to create the OpenAL context");
+        }
+        if (!alcMakeContextCurrent(audioContext)) {
+            throw new IllegalStateException("Unable to activate the OpenAL context");
+        }
         AL.createCapabilities(deviceCaps);
+    }
 
-        // 5. Initialize Child Game Logic (Scene, Objects, etc)
-        init();
+    private void closeAudio() {
+        try {
+            if (audioContext != 0) {
+                if (alcGetCurrentContext() == audioContext) {
+                    alcMakeContextCurrent(0L);
+                }
+                alcDestroyContext(audioContext);
+                audioContext = 0;
+            }
+        } finally {
+            if (audioDevice != 0) {
+                alcCloseDevice(audioDevice);
+                audioDevice = 0;
+            }
+        }
+    }
 
-        // 6. Game Loop
+    @FunctionalInterface
+    private interface Cleanup extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    private void runLoop() {
         final double nsPerTick = 1000000000.0 / targetFps;
         long lastTime = System.nanoTime();
         double delta = 0;
         long timer = System.currentTimeMillis();
         int framesCount = 0;
 
-        gameLoop:
-        while (running && !window.shouldClose()) {
+        gameLoop: while (running && !window.shouldClose()) {
             long now = System.nanoTime();
             delta += (now - lastTime) / nsPerTick;
             lastTime = now;
@@ -122,15 +162,6 @@ public abstract class AbstractGame implements Runnable {
                 }
             }
         }
-
-        shutdown();
-
-        // --- Audio Cleanup ---
-        alcMakeContextCurrent(0L);
-        alcDestroyContext(audioContext);
-        alcCloseDevice(audioDevice);
-
-        window.destroy();
     }
 
     // --- Abstract Methods (To be implemented by Game) ---
@@ -142,6 +173,9 @@ public abstract class AbstractGame implements Runnable {
 
     public abstract void render();
 
+    /**
+     * Releases game resources, including any that were loaded before init() failed.
+     */
     public abstract void shutdown();
 
     // --- Helper Methods ---

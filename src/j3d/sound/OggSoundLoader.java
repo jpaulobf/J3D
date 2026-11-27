@@ -50,25 +50,23 @@ public class OggSoundLoader {
                 return 0;
             }
 
-            int format = -1;
-            if (channels.get(0) == 1) {
-                format = AL_FORMAT_MONO16;
-            } else if (channels.get(0) == 2) {
-                format = AL_FORMAT_STEREO16;
+            try {
+                int format;
+                if (channels.get(0) == 1) {
+                    format = AL_FORMAT_MONO16;
+                } else if (channels.get(0) == 2) {
+                    format = AL_FORMAT_STEREO16;
+                } else {
+                    System.err.println("Unsupported number of channels for OGG file: " + filePath);
+                    return 0;
+                }
+
+                int bufferId = alGenBuffers();
+                alBufferData(bufferId, format, pcm, sampleRate.get(0));
+                return bufferId;
+            } finally {
+                MemoryUtil.memFree(pcm);
             }
-
-            if (format == -1) {
-                System.err.println("Unsupported number of channels for OGG file: " + filePath);
-                return 0;
-            }
-
-            int bufferId = alGenBuffers();
-            alBufferData(bufferId, format, pcm, sampleRate.get(0));
-
-            // Importante: pcm é alocado nativamente e deve ser liberado manualmente
-            MemoryUtil.memFree(pcm);
-
-            return bufferId;
         }
     }
 
@@ -116,8 +114,12 @@ public class OggSoundLoader {
      * @param bufferId The ID of the OpenAL buffer.
      */
     public static void cleanup(int sourceId, int bufferId) {
-        alDeleteSources(sourceId);
-        alDeleteBuffers(bufferId);
+        if (sourceId != 0) {
+            alDeleteSources(sourceId);
+        }
+        if (bufferId != 0) {
+            alDeleteBuffers(bufferId);
+        }
     }
 
     public int getBufferId() {

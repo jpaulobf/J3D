@@ -10,6 +10,7 @@ import java.awt.Point;
 import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
 import java.nio.IntBuffer;
+import static org.lwjgl.glfw.Callbacks.glfwFreeCallbacks;
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.system.MemoryUtil.NULL;
 import static org.lwjgl.opengl.GL11.glViewport;
@@ -21,11 +22,13 @@ import static org.lwjgl.opengl.GL11.glViewport;
 public class LwjglWindow implements IGameWindow {
 
     private long windowHandle;
+    private GLFWErrorCallback errorCallback;
+    private boolean glfwInitialized;
     private int width;
     private int height;
     private boolean isFullscreen = false;
-    private int windowedX = 0; 
-    private int windowedY = 0; 
+    private int windowedX = 0;
+    private int windowedY = 0;
     private int windowedW = 0;
     private int windowedH = 0;
     private double lastX = 0;
@@ -36,6 +39,7 @@ public class LwjglWindow implements IGameWindow {
     /**
      * Constructor for the Window class, where we initialize the JFrame, set it to
      * fullscreen, and prepare the canvas for rendering.
+     * 
      * @param title
      * @param width
      * @param height
@@ -46,17 +50,29 @@ public class LwjglWindow implements IGameWindow {
         this.windowedW = width;
         this.windowedH = height;
 
-        // Setup an error callback
-        GLFWErrorCallback.createPrint(System.err).set();
-
-        if (!glfwInit()) {
-            throw new IllegalStateException("Unable to initialize GLFW");
+        errorCallback = GLFWErrorCallback.createPrint(System.err);
+        try {
+            errorCallback.set();
+            if (!glfwInit()) {
+                throw new IllegalStateException("Unable to initialize GLFW");
+            }
+            glfwInitialized = true;
+            initializeWindow(title, width, height);
+        } catch (RuntimeException | Error failure) {
+            try {
+                destroyWindow();
+            } catch (RuntimeException | Error cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
         }
+    }
 
+    private void initializeWindow(String title, int width, int height) {
         glfwDefaultWindowHints();
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
         glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
-        glfwWindowHint(GLFW_SAMPLES, 4); 
+        glfwWindowHint(GLFW_SAMPLES, 4);
 
         // Create the window
         windowHandle = glfwCreateWindow(width, height, title, NULL, NULL);
@@ -89,14 +105,15 @@ public class LwjglWindow implements IGameWindow {
 
         captureCursor(); // Lock cursor for FPS style immediately
         toggleFullscreen(); // Start in Fullscreen mode (like Software Renderer)
-        
-        //vsync off
-        glfwSwapInterval(0); 
+
+        // vsync off
+        glfwSwapInterval(0);
     }
 
     /**
      * Updates canvas pixels with renderer data and current FPS, and requests screen
      * repaint.
+     * 
      * @param pixelBuffer
      */
     @Override
@@ -109,6 +126,7 @@ public class LwjglWindow implements IGameWindow {
 
     /**
      * Getter for JFrame, necessary to capture input events and get mouse position.
+     * 
      * @return
      */
     @Override
@@ -121,12 +139,29 @@ public class LwjglWindow implements IGameWindow {
      */
     @Override
     public void destroy() {
-        glfwDestroyWindow(windowHandle);
-        glfwTerminate();
+        destroyWindow();
+    }
+
+    private void destroyWindow() {
+        if (windowHandle != NULL) {
+            glfwFreeCallbacks(windowHandle);
+            glfwDestroyWindow(windowHandle);
+            windowHandle = NULL;
+        }
+        if (glfwInitialized) {
+            glfwTerminate();
+            glfwInitialized = false;
+        }
+        if (errorCallback != null) {
+            glfwSetErrorCallback(null);
+            errorCallback.free();
+            errorCallback = null;
+        }
     }
 
     /**
      * Return the Window Handle
+     * 
      * @return
      */
     public long getHandle() {
@@ -178,15 +213,16 @@ public class LwjglWindow implements IGameWindow {
             // Restore windowed mode
             glfwSetWindowMonitor(windowHandle, NULL, windowedX, windowedY, windowedW, windowedH, 0);
         }
-        
-        //vsync off
-        glfwSwapInterval(0); 
+
+        // vsync off
+        glfwSwapInterval(0);
     }
 
-    //------ Keyboard ------
+    // ------ Keyboard ------
 
     /**
      * Verify if a key is pressed
+     * 
      * @param awtKeyCode
      * @return
      */
@@ -199,6 +235,7 @@ public class LwjglWindow implements IGameWindow {
 
     /**
      * Verify if any key was pressed once
+     * 
      * @param awtKeyCode
      * @return
      */
@@ -216,6 +253,7 @@ public class LwjglWindow implements IGameWindow {
 
     /**
      * Map the AWT Keys to GLFW Keys.
+     * 
      * @param awtCode
      * @return
      */
@@ -287,7 +325,7 @@ public class LwjglWindow implements IGameWindow {
         }
     }
 
-    //------ Mouse -----
+    // ------ Mouse -----
 
     /**
      * Capture the cursor
@@ -316,6 +354,7 @@ public class LwjglWindow implements IGameWindow {
 
     /**
      * Get the mouse delta in axis X
+     * 
      * @param mouseX
      * @param windowCenterX
      * @return
@@ -340,6 +379,7 @@ public class LwjglWindow implements IGameWindow {
 
     /**
      * Get the mouse delta in axis Y
+     * 
      * @param mouseY
      * @param windowCenterY
      * @return
@@ -351,7 +391,7 @@ public class LwjglWindow implements IGameWindow {
 
         if (firstMouse) {
             lastY = y[0];
-            // Do not set firstMouse = false here, let X handle the flag flip 
+            // Do not set firstMouse = false here, let X handle the flag flip
             // or strictly handle it if we want independent axes safety.
             return 0;
         }
@@ -374,10 +414,10 @@ public class LwjglWindow implements IGameWindow {
     @Override
     public void addInputListener(InputManager input) {
         // Do nothing
-    }  
+    }
 
-    //---------- Getters ------
-    
+    // ---------- Getters ------
+
     public int getWidth() {
         return width;
     }
