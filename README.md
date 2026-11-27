@@ -49,7 +49,7 @@ Renderização acelerada por hardware (GPU). Alcança performance extrema (4000+
 ## Como Executar
 
 ### Pré-requisitos
-*   **Java 21** ou superior (Utiliza `Thread.onSpinWait` e Vector API).
+*   **Java 21** ou superior.
 *   **Maven** instalado.
 
 ### Comandos
@@ -61,8 +61,10 @@ Renderização acelerada por hardware (GPU). Alcança performance extrema (4000+
 2.  **Gerar JAR e Executar:**
     ```bash
     mvn clean package
-    java --add-modules=jdk.incubator.vector -jar target/j3d-engine-1.0-SNAPSHOT.jar
+    java -jar target/j3d-engine-1.0-SNAPSHOT.jar
     ```
+
+O JAR inclui os assets de `res/` e as bibliotecas Java e nativas do LWJGL. As bibliotecas nativas correspondem ao perfil de plataforma usado no build. O JAR pode ser executado a partir de outra pasta.
 
 ---
 Desenvolvido como um laboratório de computação gráfica via Software.
