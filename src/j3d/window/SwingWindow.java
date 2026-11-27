@@ -14,7 +14,7 @@ public class SwingWindow implements IGameWindow {
     private JFrame frame;
     private BufferedImage canvas;
     private int[] canvasPixels;
-    private boolean closeRequested = false;
+    private volatile boolean closeRequested = false;
     private int originalWidth;
     private int originalHeight;
     private Robot robot;
@@ -32,6 +32,19 @@ public class SwingWindow implements IGameWindow {
         this.originalWidth = width;
         this.originalHeight = height;
         frame = new JFrame(title);
+        try {
+            initializeFrame(width, height);
+        } catch (RuntimeException | Error failure) {
+            try {
+                frame.dispose();
+            } catch (RuntimeException | Error cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
+    }
+
+    private void initializeFrame(int width, int height) {
         frame.setUndecorated(true); // Removes borders and title bar
         canvas = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         canvasPixels = ((DataBufferInt) canvas.getRaster().getDataBuffer()).getData();
@@ -64,18 +77,16 @@ public class SwingWindow implements IGameWindow {
         panel.setFocusable(true); // Allows panel to receive KeyEvents
         frame.add(panel);
         frame.pack();
-        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setExtendedState(JFrame.MAXIMIZED_BOTH); // Maximizes the window
-        frame.setLocationRelativeTo(null);
-        frame.setVisible(true);
-        
-        // Adapts closing event
+        frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         frame.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowClosing(java.awt.event.WindowEvent windowEvent) {
                 closeRequested = true;
             }
         });
+        frame.setExtendedState(JFrame.MAXIMIZED_BOTH); // Maximizes the window
+        frame.setLocationRelativeTo(null);
+        frame.setVisible(true);
     }
 
     /**
@@ -108,21 +119,27 @@ public class SwingWindow implements IGameWindow {
     public void destroy() {
         frame.dispose();
     }
-    
-    public int getWidth() { return panel.getWidth(); }
-    public int getHeight() { return panel.getHeight(); }
+
+    public int getWidth() {
+        return panel.getWidth();
+    }
+
+    public int getHeight() {
+        return panel.getHeight();
+    }
 
     public void releaseContext() {
-        //do nothing
+        // do nothing
     }
 
     public void makeContextCurrent() {
-        //do nothing
+        // do nothing
     }
 
     @Override
     public boolean isFocused() {
-        // Retorna true se a janela (ou qualquer componente dela, como o painel) estiver ativa pelo usuário
+        // Retorna true se a janela (ou qualquer componente dela, como o painel) estiver
+        // ativa pelo usuário
         return frame.isActive();
     }
 
@@ -134,7 +151,7 @@ public class SwingWindow implements IGameWindow {
     @Override
     public void toggleFullscreen() {
         frame.dispose(); // Required to change decorated status
-        
+
         boolean isCurrentlyUndecorated = frame.isUndecorated();
         frame.setUndecorated(!isCurrentlyUndecorated);
 
@@ -145,10 +162,10 @@ public class SwingWindow implements IGameWindow {
             frame.setSize(originalWidth, originalHeight);
             frame.setLocationRelativeTo(null);
         }
-        
+
         frame.setVisible(true);
         panel.requestFocus(); // Focus on the component that has the listeners
-        
+
         // Use invokeLater to ensure window layout/insets are updated before centering
         SwingUtilities.invokeLater(this::centerMouse);
     }
@@ -202,10 +219,10 @@ public class SwingWindow implements IGameWindow {
             int centerX = panel.getWidth() / 2;
             int centerY = panel.getHeight() / 2;
             Point dest = new Point(centerX, centerY);
-            
+
             // Converts local point (Panel) to absolute screen coordinates
             SwingUtilities.convertPointToScreen(dest, panel);
-            
+
             robot.mouseMove(dest.x, dest.y);
         }
     }
@@ -221,6 +238,7 @@ public class SwingWindow implements IGameWindow {
 
     @Override
     public void requestFocus() {
-        if (panel != null) panel.requestFocus();
+        if (panel != null)
+            panel.requestFocus();
     }
 }
